@@ -99,13 +99,16 @@ pub fn main(init: std.process.Init) !void {
         const entries = try config.visible(cfg, cwd, allocator);
         if (entries.len == 0) noCommandsFatal(cwd);
 
+        // NOTE: visible() lists directories nearest first, so each directory becomes one group
         const picker_entries = try allocator.alloc(picker.Entry, entries.len);
+        var group: usize = 0;
         for (entries, 0..) |entry, j| {
+            if (j > 0 and !std.mem.eql(u8, entry.dir, entries[j - 1].dir)) group += 1;
             const detail = if (std.mem.eql(u8, entry.dir, cwd))
                 entry.command
             else
                 try std.fmt.allocPrint(allocator, "{s}  ({s})", .{ entry.command, entry.dir });
-            picker_entries[j] = .{ .name = entry.name, .detail = detail };
+            picker_entries[j] = .{ .name = entry.name, .detail = detail, .group = group };
         }
 
         const header = try std.fmt.allocPrint(allocator, "dir: {s}  shell: {s}", .{ cwd, shell });

@@ -16,7 +16,7 @@ The command runs in the directory it was registered in, not the current one, thr
 
 ## How to use
 
-- `dcr`: Opens an interactive picker with the commands reachable from the current directory. You can type the name and it will fuzzy match by name (with more weight) and command. Pressing `Return` runs the selected command;
+- `dcr`: Opens an interactive picker with the commands reachable from the current directory. Commands of the current directory are always listed first, then those of each parent directory. You can type the name and it will fuzzy match by name (with more weight within each directory) and command. Pressing `Return` runs the selected command;
 - `dcr <name> [args...]`: Runs the command named `<name>`. Extra arguments are quoted and appended to the command;
 
 ### Commands

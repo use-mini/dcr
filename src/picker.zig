@@ -1,7 +1,11 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-pub const Entry = struct { name: []const u8, detail: []const u8 };
+/// `group` ranks entries: every match in a lower group is listed before any match in a
+/// higher one. Entries must be sorted by group.
+pub const Entry = struct { name: []const u8, detail: []const u8, group: usize = 0 };
+
+const max_matches = 64;
 
 fn fuzzyMatch(query: []const u8, target: []const u8) bool {
     if (query.len == 0) return true;
@@ -13,6 +17,34 @@ fn fuzzyMatch(query: []const u8, target: []const u8) bool {
         }
     }
     return false;
+}
+
+/// Writes the indices of the entries matching `query` into `out` and returns how many.
+/// Within each group, name matches come before detail matches.
+fn filter(entries: []const Entry, query: []const u8, out: *[max_matches]usize) usize {
+    var len: usize = 0;
+    var start: usize = 0;
+    while (start < entries.len) {
+        var end = start + 1;
+        while (end < entries.len and entries[end].group == entries[start].group) end += 1;
+
+        for (entries[start..end], start..) |entry, ei| {
+            if (len >= max_matches) return len;
+            if (fuzzyMatch(query, entry.name)) {
+                out[len] = ei;
+                len += 1;
+            }
+        }
+        for (entries[start..end], start..) |entry, ei| {
+            if (len >= max_matches) return len;
+            if (!fuzzyMatch(query, entry.name) and fuzzyMatch(query, entry.detail)) {
+                out[len] = ei;
+                len += 1;
+            }
+        }
+        start = end;
+    }
+    return len;
 }
 
 fn clearLines(tty: std.Io.File, io: std.Io, n: usize) !void {
@@ -55,22 +87,8 @@ pub fn run(entries: []const Entry, io: std.Io, gpa: Allocator, header: ?[]const 
     while (true) {
         const query = query_buf[0..query_len];
 
-        var filtered: [64]usize = undefined;
-        var filtered_len: usize = 0;
-        for (entries, 0..) |entry, ei| {
-            if (filtered_len >= 64) break;
-            if (fuzzyMatch(query, entry.name)) {
-                filtered[filtered_len] = ei;
-                filtered_len += 1;
-            }
-        }
-        for (entries, 0..) |entry, ei| {
-            if (filtered_len >= 64) break;
-            if (!fuzzyMatch(query, entry.name) and fuzzyMatch(query, entry.detail)) {
-                filtered[filtered_len] = ei;
-                filtered_len += 1;
-            }
-        }
+        var filtered: [max_matches]usize = undefined;
+        const filtered_len = filter(entries, query, &filtered);
         if (filtered_len > 0 and sel >= filtered_len) sel = filtered_len - 1;
 
         render_buf.clearRetainingCapacity();
@@ -169,4 +187,45 @@ pub fn run(entries: []const Entry, io: std.Io, gpa: Allocator, header: ?[]const 
             else => {},
         }
     }
+}
+
+fn expectFiltered(entries: []const Entry, query: []const u8, expected: []const usize) !void {
+    var out: [max_matches]usize = undefined;
+    const len = filter(entries, query, &out);
+    try std.testing.expectEqualSlices(usize, expected, out[0..len]);
+}
+
+test "filter: empty query keeps group order" {
+    const entries = [_]Entry{
+        .{ .name = "build", .detail = "cargo test", .group = 0 },
+        .{ .name = "lint", .detail = "cargo clippy", .group = 0 },
+        .{ .name = "test", .detail = "make test", .group = 1 },
+    };
+    try expectFiltered(&entries, "", &.{ 0, 1, 2 });
+}
+
+test "filter: nearer group wins over a name match further up" {
+    const entries = [_]Entry{
+        .{ .name = "build", .detail = "cargo test", .group = 0 },
+        .{ .name = "test", .detail = "make test", .group = 1 },
+    };
+    try expectFiltered(&entries, "t", &.{ 0, 1 });
+}
+
+test "filter: name matches before detail matches within a group" {
+    const entries = [_]Entry{
+        .{ .name = "build", .detail = "cargo test", .group = 0 },
+        .{ .name = "test", .detail = "cargo nextest", .group = 0 },
+        .{ .name = "check", .detail = "make test", .group = 1 },
+        .{ .name = "tidy", .detail = "fmt", .group = 1 },
+        .{ .name = "fmt", .detail = "nixfmt", .group = 2 },
+    };
+    try expectFiltered(&entries, "te", &.{ 1, 0, 2 });
+}
+
+test "filter: stops at max_matches" {
+    var entries: [max_matches + 1]Entry = undefined;
+    for (&entries) |*e| e.* = .{ .name = "run", .detail = "x" };
+    var out: [max_matches]usize = undefined;
+    try std.testing.expectEqual(max_matches, filter(&entries, "", &out));
 }

@@ -22,14 +22,15 @@ pub fn build(b: *std.Build) void {
     const run_step = b.step("run", "Run dcr");
     run_step.dependOn(&run_cmd.step);
 
-    const tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/config.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-    });
-
     const test_step = b.step("test", "Run tests");
-    test_step.dependOn(&b.addRunArtifact(tests).step);
+    for ([_][]const u8{ "src/config.zig", "src/picker.zig" }) |file| {
+        const tests = b.addTest(.{
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(file),
+                .target = target,
+                .optimize = optimize,
+            }),
+        });
+        test_step.dependOn(&b.addRunArtifact(tests).step);
+    }
 }
