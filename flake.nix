@@ -20,7 +20,7 @@
           pname = "dcr";
           version = "0.1.0";
           src = ./.;
-          nativeBuildInputs = [ pkgs.zig ];
+          nativeBuildInputs = [ pkgs.zig_0_16 ];
           dontConfigure = true;
           buildPhase = ''
             zig build install \
@@ -47,8 +47,8 @@
         devShells.default = pkgs.mkShell {
           buildInputs = [
             pkgs.nixfmt
-            pkgs.zig
-            pkgs.zls
+            pkgs.zig_0_16
+            pkgs.zls_0_16
           ];
         };
       }
