@@ -1,0 +1,11 @@
+# shell used to run commands as `shell -c "<command>"`, defaults to $SHELL
+# shell = bash
+
+[~/code/webapp]
+run = npm run start
+run-tests = npm run test
+lint = npm run lint -- --fix
+
+[~/code/webapp/server]
+run = cargo run --release
+db = docker compose up -d postgres && cargo sqlx migrate run
